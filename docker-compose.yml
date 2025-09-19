@@ -1,0 +1,101 @@
+version: '3.8'
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: microservices-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: microservices_db
+      MYSQL_USER: microservices_user
+      MYSQL_PASSWORD: microservices_password
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - microservices-network
+
+  products-service:
+    build:
+      context: .
+      dockerfile: apps/products-service/Dockerfile
+    container_name: products-service
+    restart: always
+    environment:
+      - NODE_ENV=production
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_USERNAME=microservices_user
+      - DB_PASSWORD=microservices_password
+      - DB_DATABASE=microservices_db
+    ports:
+      - "3001:3001"
+    depends_on:
+      - mysql
+    networks:
+      - microservices-network
+
+  orders-service:
+    build:
+      context: .
+      dockerfile: apps/orders-service/Dockerfile
+    container_name: orders-service
+    restart: always
+    environment:
+      - NODE_ENV=production
+      - DB_HOST=mysql
+      - DB_PORT=3306
+      - DB_USERNAME=microservices_user
+      - DB_PASSWORD=microservices_password
+      - DB_DATABASE=microservices_db
+    ports:
+      - "3002:3002"
+    depends_on:
+      - mysql
+    networks:
+      - microservices-network
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: apps/api-gateway/Dockerfile
+    container_name: api-gateway
+    restart: always
+    environment:
+      - NODE_ENV=production
+      - PRODUCTS_SERVICE_URL=http://products-service:3001
+      - ORDERS_SERVICE_URL=http://orders-service:3002
+      - JWT_SECRET=your-super-secret-jwt-key
+    ports:
+      - "3000:3000"
+    depends_on:
+      - products-service
+      - orders-service
+    networks:
+      - microservices-network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+    container_name: frontend
+    restart: always
+    environment:
+      - NODE_ENV=production
+      - NEXT_PUBLIC_API_URL=http://localhost:3000
+    ports:
+      - "3003:3000"
+    depends_on:
+      - api-gateway
+    networks:
+      - microservices-network
+
+volumes:
+  mysql_data:
+
+networks:
+  microservices-network:
+    driver: bridge
